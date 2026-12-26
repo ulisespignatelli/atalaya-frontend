@@ -30,7 +30,7 @@ python -m atalaya serve -m atalaya-demo\incident-model.json
 La API queda en `http://127.0.0.1:8000`. Después, este frontend (Node 20 o superior):
 
 ```powershell
-cd atalaya-web
+cd atalaya-frontend
 npm install
 npm run dev
 ```
