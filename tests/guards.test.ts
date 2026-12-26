@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { ShapeError, parsePlant, parseResults, parseRunbook } from "../src/guards";
+import { apiBase } from "../src/api";
+import { orderZones, purdueRank, runbookQuery, assetSeverity, minutesLabel } from "../src/format";
+
+const finding = { id: "a", severity: "high", title: "t", detail: "d", assets: ["x"], flows: [], refs: [] };
+const results = {
+  model_name: "m",
+  summary: { zones: 1, assets: 1, flows: 0, findings: { high: 1, medium: 0, low: 0, info: 0 } },
+  engines: { drift: { title: "Deriva", findings: [finding] } },
+};
+
+describe("parseResults", () => {
+  it("acepta una respuesta válida", () => {
+    expect(parseResults(results).engines["drift"]?.findings[0]?.severity).toBe("high");
+  });
+  it("rechaza severidades desconocidas y tipos incorrectos", () => {
+    const bad = structuredClone(results) as any;
+    bad.engines.drift.findings[0].severity = "critical";
+    expect(() => parseResults(bad)).toThrow(ShapeError);
+    expect(() => parseResults(null)).toThrow(ShapeError);
+    expect(() => parseResults({ ...results, summary: { zones: "1" } })).toThrow(ShapeError);
+    const nan = structuredClone(results) as any;
+    nan.summary.assets = null;
+    expect(() => parseResults(nan)).toThrow(ShapeError);
+  });
+  it("deja el texto tal cual, sin interpretarlo como HTML", () => {
+    const x = structuredClone(results) as any;
+    x.engines.drift.findings[0].title = "<img src=x onerror=alert(1)>";
+    expect(parseResults(x).engines["drift"]?.findings[0]?.title).toBe("<img src=x onerror=alert(1)>");
+  });
+});
+
+describe("parsePlant / parseRunbook", () => {
+  it("valida la planta", () => {
+    const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });
+    expect(p.assets[0]?.zone).toBeNull();
+    expect(() => parsePlant({ plant: { zones: [{}], assets: [], flows: [] }, problems: [] })).toThrow(ShapeError);
+    expect(() => parsePlant({ plant: { zones: [], assets: [], flows: [{ id: "f", src: "a", dst: "b", declared: 1, observed: true }] }, problems: [] })).toThrow(ShapeError);
+  });
+  it("valida el runbook", () => {
+    expect(parseRunbook({ label: "L", markdown: "# x" }).label).toBe("L");
+    expect(() => parseRunbook({ label: 3 })).toThrow(ShapeError);
+  });
+});
+
+describe("apiBase", () => {
+  it("acepta vacío y URLs simples, rechaza el resto", () => {
+    expect(apiBase(undefined)).toBe("");
+    expect(apiBase("http://127.0.0.1:8000")).toBe("http://127.0.0.1:8000");
+    for (const bad of ["javascript:alert(1)", "http://a/b", "//evil.com", "http://evil.com@x", "ftp://x"]) {
+      expect(() => apiBase(bad)).toThrow();
+    }
+  });
+});
+
+describe("format", () => {
+  it("ordena las zonas por nivel Purdue", () => {
+    const z = (id: string, purdue: string) => ({ id, name: id, purdue, cidrs: [] });
+    const ids = orderZones([z("C", "Nivel 2"), z("N", ""), z("S", "Niveles 0-1"), z("D", "Nivel 3.5"), z("E", "Nivel 4")]).map((x) => x.id);
+    expect(ids).toEqual(["E", "D", "C", "S", "N"]);
+    expect(purdueRank("Niveles 0-1")).toBe(1);
+    expect(purdueRank("sin nivel")).toBeNull();
+  });
+  it("arma la consulta del runbook", () => {
+    const s = (id: string, kind: string) => ({ id, kind, label: id, cut_flows: 0, counts: { ok: 0, degradada: 0, perdida: 0 }, status: {} });
+    expect(runbookQuery(s("island", "island"))).toEqual({ outside: true });
+    expect(runbookQuery(s("zone:DMZ", "zone"))).toEqual({ zone: ["DMZ"] });
+    expect(runbookQuery(s("contain:h-1", "contain"))).toEqual({ asset: ["h-1"] });
+    expect(runbookQuery(s("otro", "x"))).toBeNull();
+  });
+  it("calcula la peor severidad por equipo", () => {
+    const f = (id: string, severity: any, assets: string[]) => ({ id, severity, title: "", detail: "", assets, flows: [], refs: [] });
+    const m = assetSeverity([f("1", "medium", ["a"]), f("2", "high", ["a", "b"]), f("3", "low", ["b"])]);
+    expect(m.get("a")).toBe("high");
+    expect(m.get("b")).toBe("high");
+  });
+  it("formatea minutos", () => {
+    expect(minutesLabel(45)).toBe("45 min");
+    expect(minutesLabel(120)).toBe("2 h");
+    expect(minutesLabel(85 + 60)).toBe("2 h 25 min");
+  });
+});

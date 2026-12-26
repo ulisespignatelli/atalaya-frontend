@@ -1,0 +1,167 @@
+// La API es de confianza limitada: lo que viene del modelo puede salir de capturas o archivos ajenos.
+// Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
+// texto (React lo escapa); no se usa HTML en línea en ningún lado.
+import type {
+  Asset, ConsequenceExtra, Conduit, Engine, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  Severity, Zone, FunctionStatus,
+} from "./types";
+import { SEVERITIES } from "./types";
+
+export class ShapeError extends Error {}
+
+type Rec = Record<string, unknown>;
+
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const fail = (what: string): never => { throw new ShapeError(`respuesta inesperada de la API: ${what}`); };
+
+const str = (v: unknown, what: string, fallback?: string): string => {
+  if (typeof v === "string") return v;
+  if (v === undefined || v === null) { if (fallback !== undefined) return fallback; }
+  return fail(what);
+};
+const num = (v: unknown, what: string): number => (typeof v === "number" && Number.isFinite(v) ? v : fail(what));
+const optNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const bool = (v: unknown, what: string): boolean => (typeof v === "boolean" ? v : fail(what));
+const arr = (v: unknown, what: string): unknown[] => (Array.isArray(v) ? v : fail(what));
+const rec = (v: unknown, what: string): Rec => (isRec(v) ? v : fail(what));
+const strs = (v: unknown, what: string): string[] => arr(v ?? [], what).map((x, i) => str(x, `${what}[${i}]`));
+const sev = (v: unknown, what: string): Severity =>
+  (SEVERITIES as unknown[]).includes(v) ? (v as Severity) : fail(what);
+
+function finding(v: unknown): Finding {
+  const r = rec(v, "hallazgo");
+  return {
+    id: str(r.id, "hallazgo.id"), severity: sev(r.severity, "hallazgo.severity"),
+    title: str(r.title, "hallazgo.title"), detail: str(r.detail, "hallazgo.detail", ""),
+    assets: strs(r.assets, "hallazgo.assets"), flows: strs(r.flows, "hallazgo.flows"),
+    refs: strs(r.refs, "hallazgo.refs"),
+  };
+}
+
+function consequence(v: unknown): ConsequenceExtra {
+  const r = rec(v, "consecuencias");
+  return {
+    grid: str(r.grid, "consecuencias.grid", ""), base_mw: num(r.base_mw, "consecuencias.base_mw"),
+    scenarios: arr(r.scenarios, "consecuencias.scenarios").map((s) => {
+      const x = rec(s, "escenario");
+      return {
+        id: str(x.id, "escenario.id"), kind: str(x.kind, "escenario.kind", ""),
+        label: str(x.label, "escenario.label"), reason: str(x.reason, "escenario.reason", ""),
+        unserved_mw: num(x.unserved_mw, "escenario.unserved_mw"),
+        unserved_pct: num(x.unserved_pct, "escenario.unserved_pct"),
+        collapsed: bool(x.collapsed, "escenario.collapsed"),
+        new_overloads: strs(x.new_overloads, "escenario.new_overloads"),
+        voltage_violations: strs(x.voltage_violations, "escenario.voltage_violations"),
+        severity: sev(x.severity, "escenario.severity"),
+        assets: strs(x.assets, "escenario.assets"), trips: strs(x.trips, "escenario.trips"),
+      };
+    }),
+  };
+}
+
+const STATUSES: FunctionStatus[] = ["ok", "degradada", "perdida"];
+const status = (v: unknown): FunctionStatus =>
+  (STATUSES as unknown[]).includes(v) ? (v as FunctionStatus) : fail("estado de función");
+
+function isolation(v: unknown): IsolationExtra {
+  const r = rec(v, "aislamiento");
+  const functions: IsolationExtra["functions"] = {};
+  for (const [k, f] of Object.entries(rec(r.functions, "aislamiento.functions"))) {
+    const x = rec(f, "función");
+    functions[k] = { name: str(x.name, "función.name"), criticality: str(x.criticality, "función.criticality", "") };
+  }
+  return {
+    functions,
+    scenarios: arr(r.scenarios, "aislamiento.scenarios").map((s) => {
+      const x = rec(s, "escenario de aislamiento");
+      const c = rec(x.counts, "counts");
+      const st: IsolationExtra["scenarios"][number]["status"] = {};
+      for (const [k, e] of Object.entries(rec(x.status, "status"))) {
+        const y = rec(e, "estado");
+        st[k] = { status: status(y.status), reasons: strs(y.reasons, "motivos") };
+      }
+      return {
+        id: str(x.id, "id"), kind: str(x.kind, "kind", ""), label: str(x.label, "label"),
+        cut_flows: num(x.cut_flows, "cut_flows"),
+        counts: { ok: num(c.ok, "ok"), degradada: num(c.degradada, "degradada"), perdida: num(c.perdida, "perdida") },
+        status: st,
+      };
+    }),
+    recovery: arr(r.recovery ?? [], "recovery").map((s) => {
+      const x = rec(s, "recuperación");
+      return {
+        id: str(x.id, "id"), name: str(x.name, "name"), minutes: num(x.minutes, "minutes"),
+        finish: num(x.finish, "finish"), rto: optNum(x.rto),
+        met: typeof x.met === "boolean" ? x.met : null, chain: strs(x.chain, "chain"),
+      };
+    }),
+    cycle: strs(r.cycle, "cycle"),
+  };
+}
+
+export function parseResults(v: unknown): Results {
+  const r = rec(v, "resultados");
+  const s = rec(r.summary, "summary");
+  const f = rec(s.findings, "summary.findings");
+  const engines: Record<string, Engine> = {};
+  for (const [name, e] of Object.entries(rec(r.engines, "engines"))) {
+    const x = rec(e, `motor ${name}`);
+    const engine: Engine = {
+      title: str(x.title, "motor.title", name),
+      findings: arr(x.findings, "motor.findings").map(finding),
+    };
+    if (x.extra !== undefined && x.extra !== null) {
+      const kind = rec(x.extra, "extra").kind;
+      if (kind === "consequence") engine.consequence = consequence(x.extra);
+      else if (kind === "isolation") engine.isolation = isolation(x.extra);
+    }
+    engines[name] = engine;
+  }
+  return {
+    model_name: str(r.model_name, "model_name", ""),
+    summary: {
+      zones: num(s.zones, "zones"), assets: num(s.assets, "assets"), flows: num(s.flows, "flows"),
+      findings: { high: num(f.high, "high"), medium: num(f.medium, "medium"), low: num(f.low, "low"), info: num(f.info, "info") },
+    },
+    engines,
+  };
+}
+
+export function parsePlant(v: unknown): Plant {
+  const root = rec(v, "planta");
+  const p = rec(root.plant, "planta.plant");
+  const zones: Zone[] = arr(p.zones, "zones").map((z) => {
+    const x = rec(z, "zona");
+    return { id: str(x.id, "zona.id"), name: str(x.name, "zona.name", ""), purdue: str(x.purdue, "zona.purdue", ""), cidrs: strs(x.cidrs, "zona.cidrs") };
+  });
+  const assets: Asset[] = arr(p.assets, "assets").map((a) => {
+    const x = rec(a, "activo");
+    return {
+      id: str(x.id, "activo.id"), zone: typeof x.zone === "string" ? x.zone : null,
+      type: str(x.type, "activo.type", ""), ip: str(x.ip, "activo.ip", ""), level: optNum(x.level),
+      sources: strs(x.sources, "activo.sources"),
+    };
+  });
+  const flows: Flow[] = arr(p.flows, "flows").map((a) => {
+    const x = rec(a, "flujo");
+    return {
+      id: str(x.id, "flujo.id"), src: str(x.src, "flujo.src"), dst: str(x.dst, "flujo.dst"),
+      protocol: str(x.protocol, "flujo.protocol", ""), port: optNum(x.port),
+      declared: bool(x.declared, "flujo.declared"), observed: bool(x.observed, "flujo.observed"),
+      answered: x.answered === true, state_changing: typeof x.state_changing === "number" ? x.state_changing : 0,
+    };
+  });
+  const conduits: Conduit[] = arr(p.conduits ?? [], "conduits").map((a) => {
+    const x = rec(a, "conducto");
+    return {
+      id: str(x.id, "conducto.id"), from: str(x.from, "conducto.from"), to: str(x.to, "conducto.to"),
+      protocol: str(x.protocol, "conducto.protocol", ""), port: optNum(x.port), purpose: str(x.purpose, "conducto.purpose", ""),
+    };
+  });
+  return { zones, assets, flows, conduits, problems: strs(root.problems, "problems") };
+}
+
+export function parseRunbook(v: unknown): Runbook {
+  const r = rec(v, "runbook");
+  return { label: str(r.label, "label"), markdown: str(r.markdown, "markdown") };
+}
