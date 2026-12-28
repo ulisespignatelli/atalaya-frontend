@@ -6,6 +6,7 @@ import { PlantMap } from "./pages/PlantMap";
 import { Findings } from "./pages/Findings";
 import { Consequences } from "./pages/Consequences";
 import { Isolation } from "./pages/Isolation";
+import { Detection } from "./pages/Detection";
 
 const PAGES = [
   { id: "panel", label: "Panel de riesgo" },
@@ -13,8 +14,9 @@ const PAGES = [
   { id: "hallazgos", label: "Hallazgos" },
   { id: "consecuencias", label: "Consecuencias físicas" },
   { id: "aislamiento", label: "Aislamiento y recuperación" },
+  { id: "deteccion", label: "Detección OT" },
 ] as const;
-const FUTURE = ["Detección OT", "Incidentes", "Acceso remoto", "Informes"];
+const FUTURE = ["Incidentes", "Acceso remoto", "Informes"];
 type PageId = (typeof PAGES)[number]["id"];
 
 const fromHash = (): PageId => {
@@ -66,6 +68,7 @@ export function App() {
       : page === "mapa" ? <PlantMap plant={plant} results={results} />
       : page === "hallazgos" ? <Findings results={results} />
       : page === "consecuencias" ? <Consequences results={results} />
+      : page === "deteccion" ? <Detection results={results} />
       : <Isolation results={results} />;
   }
 

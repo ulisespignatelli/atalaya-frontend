@@ -60,11 +60,30 @@ export interface IsolationExtra {
   cycle: string[];
 }
 
+export interface DetectionRule {
+  id: string;
+  title: string;
+  severity: Severity;
+  description: string;
+  alerts: number;
+  events: number;
+  hosts: number;
+}
+
+export interface DetectionExtra {
+  events: number;
+  captures: string[];
+  total_alerts: number;
+  suppressed: number;
+  rules: DetectionRule[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
   consequence?: ConsequenceExtra;
   isolation?: IsolationExtra;
+  detection?: DetectionExtra;
 }
 
 export interface Results {

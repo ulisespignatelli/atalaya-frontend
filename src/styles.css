@@ -41,8 +41,7 @@ button.link { background: none; border: 0; color: var(--accent); padding: 0; min
 .stat-value { font-size: 30px; font-weight: 600; line-height: 1.25; }
 .stat-value small { font-size: 15px; }
 .stat-note { color: var(--muted); font-size: 12px; margin-top: 4px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
-.map-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
 .small { font-size: 12px; }
 .good { color: var(--good); } .warn { color: var(--warn); }
@@ -102,4 +101,7 @@ select { min-height: 44px; background: var(--panel2); border: 1px solid #2d455b;
 .runbook { background: var(--panel2); border: 1px solid #223345; border-radius: 8px; padding: 14px; overflow: auto; max-height: 520px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (max-width: 1000px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .side { max-width: none; flex-basis: 100%; } .main { padding: 20px 16px; } .rows li { grid-template-columns: 90px 1fr 60px; } }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

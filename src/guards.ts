@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  Asset, ConsequenceExtra, Conduit, Engine, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  Asset, ConsequenceExtra, Conduit, DetectionExtra, Engine, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -99,6 +99,24 @@ function isolation(v: unknown): IsolationExtra {
   };
 }
 
+function detection(v: unknown): DetectionExtra {
+  const r = rec(v, "detección");
+  return {
+    events: num(r.events, "detección.events"),
+    captures: strs(r.captures, "detección.captures"),
+    total_alerts: num(r.total_alerts, "detección.total_alerts"),
+    suppressed: num(r.suppressed ?? 0, "detección.suppressed"),
+    rules: arr(r.rules, "detección.rules").map((x) => {
+      const y = rec(x, "regla");
+      return {
+        id: str(y.id, "regla.id"), title: str(y.title, "regla.title"), severity: sev(y.severity, "regla.severity"),
+        description: str(y.description, "regla.description", ""), alerts: num(y.alerts, "regla.alerts"),
+        events: num(y.events, "regla.events"), hosts: num(y.hosts, "regla.hosts"),
+      };
+    }),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -114,6 +132,7 @@ export function parseResults(v: unknown): Results {
       const kind = rec(x.extra, "extra").kind;
       if (kind === "consequence") engine.consequence = consequence(x.extra);
       else if (kind === "isolation") engine.isolation = isolation(x.extra);
+      else if (kind === "detection") engine.detection = detection(x.extra);
     }
     engines[name] = engine;
   }

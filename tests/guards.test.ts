@@ -31,6 +31,20 @@ describe("parseResults", () => {
   });
 });
 
+describe("parseResults con detección", () => {
+  const extra = { kind: "detection", events: 10, captures: ["a.pcap"], total_alerts: 1, suppressed: 0,
+    rules: [{ id: "r", title: "t", severity: "high", description: "", alerts: 1, events: 3, hosts: 1 }] };
+  const withDetection = (e: unknown) => ({ ...results, engines: { detection: { title: "Detección", findings: [], extra: e } } });
+  it("acepta el bloque de detección", () => {
+    expect(parseResults(withDetection(extra)).engines["detection"]?.detection?.rules[0]?.alerts).toBe(1);
+  });
+  it("rechaza reglas mal formadas", () => {
+    expect(() => parseResults(withDetection({ ...extra, rules: [{ id: "r" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withDetection({ ...extra, events: "10" }))).toThrow(ShapeError);
+    expect(() => parseResults(withDetection({ ...extra, rules: [{ ...extra.rules[0], severity: "x" }] }))).toThrow(ShapeError);
+  });
+});
+
 describe("parsePlant / parseRunbook", () => {
   it("valida la planta", () => {
     const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });
