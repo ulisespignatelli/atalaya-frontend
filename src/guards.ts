@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  Asset, ConsequenceExtra, Conduit, DetectionExtra, Engine, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  Asset, ConsequenceExtra, Conduit, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -117,6 +117,41 @@ function detection(v: unknown): DetectionExtra {
   };
 }
 
+function physicsEvaluation(v: unknown): PhysicsEvaluation | null {
+  if (v === undefined || v === null) return null;
+  const e = rec(v, "evaluación");
+  return {
+    label: str(e.label, "evaluación.label", ""), attacks: num(e.attacks, "evaluación.attacks"),
+    detected: num(e.detected, "evaluación.detected"), mean_ttd_s: optNum(e.mean_ttd_s),
+    episodes: num(e.episodes, "evaluación.episodes"), false_episodes: num(e.false_episodes, "evaluación.false_episodes"),
+    precision: optNum(e.precision), recall: optNum(e.recall),
+    segments: arr(e.segments ?? [], "evaluación.segments").map((x) => {
+      const g = rec(x, "segmento");
+      return { source: str(g.source, "segmento.source", ""), start: num(g.start, "segmento.start"),
+        end: num(g.end, "segmento.end"), detected: bool(g.detected, "segmento.detected"),
+        ttd_s: optNum(g.ttd_s), by: strs(g.by, "segmento.by") };
+    }),
+  };
+}
+
+function physics(v: unknown): PhysicsExtra {
+  const r = rec(v, "proceso físico");
+  return {
+    rows: num(r.rows, "proceso.rows"), files: strs(r.files, "proceso.files"),
+    total_alerts: num(r.total_alerts, "proceso.total_alerts"), suppressed: num(r.suppressed ?? 0, "proceso.suppressed"),
+    evaluation: physicsEvaluation(r.evaluation),
+    invariants: arr(r.invariants, "proceso.invariants").map((x) => {
+      const y = rec(x, "invariante");
+      return {
+        id: str(y.id, "invariante.id"), title: str(y.title, "invariante.title"), severity: sev(y.severity, "invariante.severity"),
+        asset: str(y.asset, "invariante.asset", ""), type: str(y.type, "invariante.type"), signals: strs(y.signals, "invariante.signals"),
+        description: str(y.description, "invariante.description", ""), episodes: num(y.episodes, "invariante.episodes"),
+        samples: num(y.samples, "invariante.samples"), peak: num(y.peak, "invariante.peak"),
+      };
+    }),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -133,6 +168,7 @@ export function parseResults(v: unknown): Results {
       if (kind === "consequence") engine.consequence = consequence(x.extra);
       else if (kind === "isolation") engine.isolation = isolation(x.extra);
       else if (kind === "detection") engine.detection = detection(x.extra);
+      else if (kind === "physics") engine.physics = physics(x.extra);
     }
     engines[name] = engine;
   }

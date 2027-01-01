@@ -7,6 +7,7 @@ import { Findings } from "./pages/Findings";
 import { Consequences } from "./pages/Consequences";
 import { Isolation } from "./pages/Isolation";
 import { Detection } from "./pages/Detection";
+import { Physics } from "./pages/Physics";
 
 const PAGES = [
   { id: "panel", label: "Panel de riesgo" },
@@ -15,6 +16,7 @@ const PAGES = [
   { id: "consecuencias", label: "Consecuencias físicas" },
   { id: "aislamiento", label: "Aislamiento y recuperación" },
   { id: "deteccion", label: "Detección OT" },
+  { id: "proceso", label: "Proceso físico" },
 ] as const;
 const FUTURE = ["Incidentes", "Acceso remoto", "Informes"];
 type PageId = (typeof PAGES)[number]["id"];
@@ -69,6 +71,7 @@ export function App() {
       : page === "hallazgos" ? <Findings results={results} />
       : page === "consecuencias" ? <Consequences results={results} />
       : page === "deteccion" ? <Detection results={results} />
+      : page === "proceso" ? <Physics results={results} />
       : <Isolation results={results} />;
   }
 

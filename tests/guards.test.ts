@@ -45,6 +45,24 @@ describe("parseResults con detección", () => {
   });
 });
 
+describe("parseResults con proceso físico", () => {
+  const inv = { id: "i", title: "t", severity: "high", asset: "rtu-1", type: "range", signals: ["x"], description: "", episodes: 2, samples: 5, peak: 1.5 };
+  const extra = { kind: "physics", rows: 100, files: ["a.csv"], total_alerts: 2, suppressed: 0, evaluation: null, invariants: [inv] };
+  const withPhysics = (e: unknown) => ({ ...results, engines: { physics: { title: "Proceso", findings: [], extra: e } } });
+  it("acepta el bloque de proceso, con y sin evaluación", () => {
+    expect(parseResults(withPhysics(extra)).engines["physics"]?.physics?.invariants[0]?.episodes).toBe(2);
+    const ev = { label: "attack", attacks: 5, detected: 5, mean_ttd_s: null, episodes: 7, false_episodes: 0, precision: 0.99, recall: null,
+      segments: [{ source: "a.csv", start: 10, end: 20, detected: true, ttd_s: 3, by: ["i"] }] };
+    expect(parseResults(withPhysics({ ...extra, evaluation: ev })).engines["physics"]?.physics?.evaluation?.segments.length).toBe(1);
+  });
+  it("rechaza datos mal formados", () => {
+    expect(() => parseResults(withPhysics({ ...extra, rows: "100" }))).toThrow(ShapeError);
+    expect(() => parseResults(withPhysics({ ...extra, invariants: [{ ...inv, peak: "x" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withPhysics({ ...extra, invariants: [{ ...inv, severity: "z" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withPhysics({ ...extra, evaluation: { attacks: 1 } }))).toThrow(ShapeError);
+  });
+});
+
 describe("parsePlant / parseRunbook", () => {
   it("valida la planta", () => {
     const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });

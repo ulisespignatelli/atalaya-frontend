@@ -78,12 +78,56 @@ export interface DetectionExtra {
   rules: DetectionRule[];
 }
 
+export interface PhysicsInvariant {
+  id: string;
+  title: string;
+  severity: Severity;
+  asset: string;
+  type: string;
+  signals: string[];
+  description: string;
+  episodes: number;
+  samples: number;
+  peak: number;
+}
+
+export interface PhysicsSegment {
+  source: string;
+  start: number;
+  end: number;
+  detected: boolean;
+  ttd_s: number | null;
+  by: string[];
+}
+
+export interface PhysicsEvaluation {
+  label: string;
+  attacks: number;
+  detected: number;
+  mean_ttd_s: number | null;
+  episodes: number;
+  false_episodes: number;
+  precision: number | null;
+  recall: number | null;
+  segments: PhysicsSegment[];
+}
+
+export interface PhysicsExtra {
+  rows: number;
+  files: string[];
+  total_alerts: number;
+  suppressed: number;
+  evaluation: PhysicsEvaluation | null;
+  invariants: PhysicsInvariant[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
   consequence?: ConsequenceExtra;
   isolation?: IsolationExtra;
   detection?: DetectionExtra;
+  physics?: PhysicsExtra;
 }
 
 export interface Results {
