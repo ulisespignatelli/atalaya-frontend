@@ -237,3 +237,33 @@ describe("incidentes", () => {
     expect(() => parseResults(wrap({ ...extra, incidents: [{ ...row, timeline: [{ ts: "1", kind: "a", severity: "low", text: "" }] }] }))).toThrow(ShapeError);
   });
 });
+
+describe("riesgo", () => {
+  const comp = (id: string) => ({ id, name: id, value: 40, weight: 0.2, points: 8, drivers: [{ id: "x", engine: "drift", severity: "high", title: "t", points: 10 }] });
+  const extra = { kind: "risk", index: 55.5, level: "high", level_es: "Alto", raw: 50,
+    weakest_link: { component: "alerts", name: "Alertas", floor: 40, applies: false },
+    components: ["exposure", "consequence", "coverage", "posture", "alerts"].map(comp), zones: { SUP: 30 },
+    assets: [{ id: "a", zone: "SUP", type: "PLC", points: 10, impact_mw: null }],
+    plan: [{ id: "p", engine: "drift", title: "t", severity: "high", gain: 0, index_after: 55 }],
+    cost: null, trend: { previous: null, delta: null, series: [] }, open_incidents: 0,
+    summary: { index: 55.5, level: "high", snapshots: 0, findings: 0 } };
+  const wrap = (e: unknown) => ({ ...results, engines: { risk: { title: "Riesgo", findings: [], extra: e } } });
+  it("acepta el formato del backend, con nulos", () => {
+    const r = parseResults(wrap(extra)).engines["risk"]?.risk;
+    expect(r?.cost).toBeNull();
+    expect(r?.trend.delta).toBeNull();
+    expect(r?.assets[0]?.impact_mw).toBeNull();
+  });
+  it("acepta costo y tendencia", () => {
+    const e = { ...extra, cost: { mw: 1, hours: 8, per_mwh: 10, currency: "USD", amount: 80, scenario: "x" },
+      trend: { previous: 30, delta: 25.5, series: [{ ts: 1, index: 30, label: "a" }] } };
+    expect(parseResults(wrap(e)).engines["risk"]?.risk?.trend.series).toHaveLength(1);
+  });
+  it("rechaza índices fuera de rango y niveles desconocidos", () => {
+    expect(() => parseResults(wrap({ ...extra, index: 140 }))).toThrow(ShapeError);
+    expect(() => parseResults(wrap({ ...extra, level: "otro" }))).toThrow(ShapeError);
+    expect(() => parseResults(wrap({ ...extra, zones: { SUP: -1 } }))).toThrow(ShapeError);
+    expect(() => parseResults(wrap({ ...extra, plan: [{ id: "p", engine: "", title: "", severity: "x", gain: 0, index_after: 5 }] }))).toThrow(ShapeError);
+  });
+});
+

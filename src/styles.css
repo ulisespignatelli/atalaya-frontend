@@ -125,3 +125,8 @@ select { min-height: 44px; background: var(--panel2); border: 1px solid #2d455b;
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; }
 .kv dt { color: var(--muted); font-size: 13px; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+.trend { width: 100%; max-width: 420px; height: 90px; display: block; }
+.trend-grid { stroke: var(--line); stroke-dasharray: 3 3; }
+.trend-line { stroke: var(--accent, #ffb066); stroke-width: 2; }
+.trend-dot { fill: var(--muted, #8a97a8); }
+.trend-now { fill: #ff7b7b; }

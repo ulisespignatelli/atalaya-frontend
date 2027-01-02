@@ -12,9 +12,11 @@ import { Coverage } from "./pages/Coverage";
 import { Remote } from "./pages/Remote";
 import { Actions } from "./pages/Actions";
 import { Incidents } from "./pages/Incidents";
+import { Risk } from "./pages/Risk";
 
 const PAGES = [
   { id: "panel", label: "Panel de riesgo" },
+  { id: "riesgo", label: "Índice de riesgo" },
   { id: "mapa", label: "Mapa de planta" },
   { id: "hallazgos", label: "Hallazgos" },
   { id: "consecuencias", label: "Consecuencias físicas" },
@@ -83,6 +85,7 @@ export function App() {
       : page === "cobertura" ? <Coverage results={results} />
       : page === "acceso" ? <Remote results={results} />
       : page === "acciones" ? <Actions results={results} />
+      : page === "riesgo" ? <Risk results={results} />
       : page === "incidentes" ? <Incidents results={results} />
       : <Isolation results={results} />;
   }

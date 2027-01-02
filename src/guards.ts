@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, IncidentRow, IncidentsExtra, IncidentState, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, RiskDriver, RiskExtra, RiskLevel, IncidentRow, IncidentsExtra, IncidentState, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -366,6 +366,48 @@ function incidentsExtra(v: unknown): IncidentsExtra {
   };
 }
 
+const RISK_LEVELS: string[] = ["low", "moderate", "high", "critical"];
+const score100 = (v: unknown, what: string): number => { const x = num(v, what); return x >= 0 && x <= 100 ? x : fail(what); };
+
+function riskDriver(v: unknown): RiskDriver {
+  const y = rec(v, "impulsor");
+  return { id: str(y.id, "impulsor.id"), engine: str(y.engine, "impulsor.engine", ""), severity: sev(y.severity, "impulsor.severity"),
+    title: str(y.title, "impulsor.title", ""), points: num(y.points, "impulsor.points") };
+}
+
+function riskExtra(v: unknown): RiskExtra {
+  const r = rec(v, "riesgo");
+  const w = rec(r.weakest_link, "riesgo.weakest_link");
+  const t = rec(r.trend, "riesgo.trend");
+  const s = rec(r.summary, "riesgo.summary");
+  const c = r.cost === null || r.cost === undefined ? null : rec(r.cost, "riesgo.cost");
+  const zones: Record<string, number> = {};
+  for (const [z, val] of Object.entries(rec(r.zones ?? {}, "riesgo.zones"))) zones[z] = score100(val, "riesgo.zones");
+  return {
+    index: score100(r.index, "riesgo.index"), level: oneOf<RiskLevel>(r.level, RISK_LEVELS, "riesgo.level"), level_es: str(r.level_es, "riesgo.level_es", ""),
+    raw: score100(r.raw, "riesgo.raw"),
+    weakest_link: { component: str(w.component, "weakest.component"), name: str(w.name, "weakest.name", ""), floor: num(w.floor, "weakest.floor"), applies: bool(w.applies, "weakest.applies") },
+    components: arr(r.components, "riesgo.components").map((q) => {
+      const y = rec(q, "componente");
+      return { id: str(y.id, "componente.id"), name: str(y.name, "componente.name", ""), value: score100(y.value, "componente.value"),
+        weight: num(y.weight, "componente.weight"), points: num(y.points, "componente.points"), drivers: arr(y.drivers ?? [], "componente.drivers").map(riskDriver) };
+    }),
+    zones,
+    assets: arr(r.assets ?? [], "riesgo.assets").map((q) => { const y = rec(q, "equipo"); return { id: str(y.id, "equipo.id"), zone: str(y.zone, "equipo.zone", ""), type: str(y.type, "equipo.type", ""), points: num(y.points, "equipo.points"), impact_mw: optNum(y.impact_mw) }; }),
+    plan: arr(r.plan ?? [], "riesgo.plan").map((q) => {
+      const y = rec(q, "paso");
+      return { id: str(y.id, "paso.id"), engine: str(y.engine, "paso.engine", ""), title: str(y.title, "paso.title", ""), severity: sev(y.severity, "paso.severity"),
+        gain: num(y.gain, "paso.gain"), index_after: score100(y.index_after, "paso.index_after") };
+    }),
+    cost: c === null ? null : { mw: num(c.mw, "cost.mw"), hours: num(c.hours, "cost.hours"), per_mwh: num(c.per_mwh, "cost.per_mwh"),
+      currency: str(c.currency, "cost.currency", ""), amount: num(c.amount, "cost.amount"), scenario: str(c.scenario, "cost.scenario", "") },
+    trend: { previous: optNum(t.previous), delta: optNum(t.delta),
+      series: arr(t.series ?? [], "trend.series").map((q) => { const y = rec(q, "foto"); return { ts: num(y.ts, "foto.ts"), index: score100(y.index, "foto.index"), label: str(y.label, "foto.label", "") }; }) },
+    open_incidents: num(r.open_incidents, "riesgo.open_incidents"),
+    summary: { index: score100(s.index, "summary.index"), level: oneOf<RiskLevel>(s.level, RISK_LEVELS, "summary.level"), snapshots: num(s.snapshots, "summary.snapshots"), findings: num(s.findings, "summary.findings") },
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -387,6 +429,7 @@ export function parseResults(v: unknown): Results {
       else if (kind === "access") engine.access = access(x.extra);
       else if (kind === "actions") engine.actions = actionsExtra(x.extra);
       else if (kind === "incidents") engine.incidents = incidentsExtra(x.extra);
+      else if (kind === "risk") engine.risk = riskExtra(x.extra);
     }
     engines[name] = engine;
   }

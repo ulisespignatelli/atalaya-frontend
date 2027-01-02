@@ -214,6 +214,21 @@ export interface ActionsExtra {
   suggestions: ActionSuggestion[];
 }
 
+export type RiskLevel = "low" | "moderate" | "high" | "critical";
+export interface RiskDriver { id: string; engine: string; severity: Severity; title: string; points: number }
+export interface RiskExtra {
+  index: number; level: RiskLevel; level_es: string; raw: number;
+  weakest_link: { component: string; name: string; floor: number; applies: boolean };
+  components: { id: string; name: string; value: number; weight: number; points: number; drivers: RiskDriver[] }[];
+  zones: Record<string, number>;
+  assets: { id: string; zone: string; type: string; points: number; impact_mw: number | null }[];
+  plan: { id: string; engine: string; title: string; severity: Severity; gain: number; index_after: number }[];
+  cost: { mw: number; hours: number; per_mwh: number; currency: string; amount: number; scenario: string } | null;
+  trend: { previous: number | null; delta: number | null; series: { ts: number; index: number; label: string }[] };
+  open_incidents: number;
+  summary: { index: number; level: RiskLevel; snapshots: number; findings: number };
+}
+
 export type IncidentState = "new" | "investigating" | "contained" | "closed" | "reopened";
 export interface IncidentRow {
   id: string; severity: Severity; start: number; end: number; alerts: number; events: number;
@@ -254,6 +269,7 @@ export interface Engine {
   access?: AccessExtra;
   actions?: ActionsExtra;
   incidents?: IncidentsExtra;
+  risk?: RiskExtra;
 }
 
 export interface Results {
