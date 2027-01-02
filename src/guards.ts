@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -251,6 +251,61 @@ function access(v: unknown): AccessExtra {
   };
 }
 
+const ACTION_STATUS: string[] = ["recommended", "pending", "approved", "rejected", "expired", "executed", "rolled_back", "done_manual"];
+const RISKS: string[] = ["low", "medium", "high", "unknown"];
+const LEVELS: string[] = ["observe", "recommend", "approve", "automatic"];
+const oneOf = <T extends string>(v: unknown, set: string[], what: string): T => (typeof v === "string" && set.includes(v) ? (v as T) : fail(what));
+
+function actionRow(v: unknown): ActionRow {
+  const x = rec(v, "acción");
+  const ex = x.executed === null || x.executed === undefined ? null : rec(x.executed, "acción.executed");
+  return {
+    id: str(x.id, "acción.id"), type: str(x.type, "acción.type"), title: str(x.title, "acción.title", ""), reason: str(x.reason, "acción.reason", ""),
+    proposer: str(x.proposer, "acción.proposer"), created: num(x.created, "acción.created"), expires: num(x.expires, "acción.expires"),
+    status: oneOf(x.status, ACTION_STATUS, "acción.status"), level: oneOf<AutonomyLevel>(x.level, LEVELS, "acción.level"),
+    critical: bool(x.critical, "acción.critical"), zones: strs(x.zones, "acción.zones"), risk: oneOf(x.risk, RISKS, "acción.risk"),
+    measured: bool(x.measured, "acción.measured"), lost: strs(x.lost, "acción.lost"), degraded: strs(x.degraded, "acción.degraded"),
+    cuts: num(x.cuts, "acción.cuts"), cut_flows: strs(x.cut_flows, "acción.cut_flows"), required: num(x.required, "acción.required"),
+    approvals: arr(x.approvals ?? [], "acción.approvals").map((a) => { const y = rec(a, "aprobación"); return { by: str(y.by, "aprobación.by"), ts: num(y.ts, "aprobación.ts") }; }),
+    rejection: str(x.rejection, "acción.rejection", ""),
+    executed: ex === null ? null : { by: str(ex.by, "executed.by"), ts: num(ex.ts, "executed.ts"), mode: str(ex.mode, "executed.mode"), changes: num(ex.changes, "executed.changes") },
+    rolled_back: str(x.rolled_back, "acción.rolled_back", ""), note: str(x.note, "acción.note", ""), problems: strs(x.problems, "acción.problems"),
+  };
+}
+
+function actionSuggestion(v: unknown): ActionSuggestion {
+  const x = rec(v, "sugerencia");
+  return { flow: str(x.flow, "sugerencia.flow"), finding: str(x.finding, "sugerencia.finding"), finding_severity: sev(x.finding_severity, "sugerencia.severity"),
+    title: str(x.title, "sugerencia.title", ""), risk: oneOf(x.risk, RISKS, "sugerencia.risk"), measured: bool(x.measured, "sugerencia.measured"),
+    lost: strs(x.lost, "sugerencia.lost"), degraded: strs(x.degraded, "sugerencia.degraded"), zones: strs(x.zones, "sugerencia.zones"),
+    level: oneOf<AutonomyLevel>(x.level, LEVELS, "sugerencia.level") };
+}
+
+function actionsExtra(v: unknown): ActionsExtra {
+  const r = rec(v, "acciones");
+  const s = rec(r.summary, "acciones.summary");
+  const a = rec(r.audit, "acciones.audit");
+  const p = rec(r.policy, "acciones.policy");
+  const au = rec(p.autonomy, "policy.autonomy");
+  const zones: Record<string, AutonomyLevel> = {};
+  for (const [z, l] of Object.entries(rec(au.zones ?? {}, "policy.autonomy.zones"))) zones[z] = oneOf<AutonomyLevel>(l, LEVELS, "policy.autonomy.zones");
+  const n = (k: string) => num(s[k], `acciones.summary.${k}`);
+  return {
+    summary: { people: n("people"), actions: n("actions"), recommended: n("recommended"), pending: n("pending"), approved: n("approved"),
+      executed: n("executed"), rolled_back: n("rolled_back"), rejected: n("rejected"), expired: n("expired"), done_manual: n("done_manual"), findings: n("findings") },
+    as_of: optNum(r.as_of),
+    audit: { ok: bool(a.ok, "audit.ok"), events: num(a.events, "audit.events"), head: str(a.head, "audit.head"), problems: strs(a.problems, "audit.problems") },
+    policy: { mode: str(p.mode, "policy.mode"), frozen: bool(p.frozen, "policy.frozen"),
+      autonomy: { default: oneOf<AutonomyLevel>(au.default, LEVELS, "policy.autonomy.default"), zones },
+      min_approvals: num(p.min_approvals, "policy.min_approvals"), critical_approvals: num(p.critical_approvals, "policy.critical_approvals"),
+      critical_zones: strs(p.critical_zones, "policy.critical_zones"), expire_minutes: num(p.expire_minutes, "policy.expire_minutes"),
+      max_per_hour: num(p.max_per_hour, "policy.max_per_hour") },
+    people: arr(r.people ?? [], "acciones.people").map((q) => { const y = rec(q, "persona"); return { id: str(y.id, "persona.id"), name: str(y.name, "persona.name", ""), org: str(y.org, "persona.org", ""), roles: strs(y.roles, "persona.roles") }; }),
+    actions: arr(r.actions ?? [], "acciones.actions").map(actionRow),
+    suggestions: arr(r.suggestions ?? [], "acciones.suggestions").map(actionSuggestion),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -270,6 +325,7 @@ export function parseResults(v: unknown): Results {
       else if (kind === "physics") engine.physics = physics(x.extra);
       else if (kind === "coverage") engine.coverage = coverage(x.extra);
       else if (kind === "access") engine.access = access(x.extra);
+      else if (kind === "actions") engine.actions = actionsExtra(x.extra);
     }
     engines[name] = engine;
   }

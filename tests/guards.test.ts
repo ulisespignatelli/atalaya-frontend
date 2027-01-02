@@ -123,6 +123,40 @@ describe("parseResults con acceso remoto", () => {
   });
 });
 
+describe("parseResults con acciones", () => {
+  const row = { id: "AC-0001", type: "block_flow", title: "Bloquear", reason: "motivo largo", proposer: "a", created: 1, expires: 2, status: "pending",
+    level: "approve", critical: true, zones: ["CTRL"], risk: "low", measured: true, lost: [], degraded: [], cuts: 1, cut_flows: ["a>b:1"], required: 2,
+    approvals: [{ by: "b", ts: 1 }], rejection: "", executed: null, rolled_back: "", note: "", problems: [] };
+  const sugg = { flow: "a>b:1", finding: "seg:x", finding_severity: "high", title: "t", risk: "medium", measured: false, lost: [], degraded: ["f"], zones: ["X"], level: "recommend" };
+  const extra = { kind: "actions", as_of: 5,
+    summary: { people: 1, actions: 1, recommended: 0, pending: 1, approved: 0, executed: 0, rolled_back: 0, rejected: 0, expired: 0, done_manual: 0, findings: 0 },
+    audit: { ok: true, events: 2, head: "ab", problems: [] },
+    policy: { mode: "lab", frozen: false, autonomy: { default: "approve", zones: { EMP: "automatic" } }, min_approvals: 1, critical_approvals: 2,
+      critical_zones: ["CTRL"], expire_minutes: 60, max_per_hour: 3 },
+    people: [{ id: "a", name: "A", org: "", roles: ["requester"] }], actions: [row], suggestions: [sugg] };
+  const withActions = (e: unknown) => ({ ...results, engines: { actions: { title: "Acciones", findings: [], extra: e } } });
+  it("acepta el bloque de acciones", () => {
+    const a = parseResults(withActions(extra)).engines["actions"]?.actions;
+    expect(a?.actions[0]?.risk).toBe("low");
+    expect(a?.policy.autonomy.zones["EMP"]).toBe("automatic");
+    expect(a?.suggestions[0]?.measured).toBe(false);
+  });
+  it("acepta una acción ejecutada", () => {
+    const e = { by: "auto", ts: 3, mode: "lab", changes: 1 };
+    const a = parseResults(withActions({ ...extra, actions: [{ ...row, status: "executed", executed: e }] })).engines["actions"]?.actions;
+    expect(a?.actions[0]?.executed?.mode).toBe("lab");
+  });
+  it("rechaza datos mal formados", () => {
+    expect(() => parseResults(withActions({ ...extra, actions: [{ ...row, status: "otro" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, actions: [{ ...row, risk: "x" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, actions: [{ ...row, level: "dios" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, actions: [{ ...row, executed: { by: "a" } }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, policy: { ...extra.policy, frozen: "no" } }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, policy: { ...extra.policy, autonomy: { default: "approve", zones: { A: "x" } } } }))).toThrow(ShapeError);
+    expect(() => parseResults(withActions({ ...extra, suggestions: [{ ...sugg, finding_severity: "z" }] }))).toThrow(ShapeError);
+  });
+});
+
 describe("parsePlant / parseRunbook", () => {
   it("valida la planta", () => {
     const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });

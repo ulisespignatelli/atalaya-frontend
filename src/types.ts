@@ -187,6 +187,33 @@ export interface AccessExtra {
   requests: AccessRequest[];
 }
 
+export type ActionStatus = "recommended" | "pending" | "approved" | "rejected" | "expired" | "executed" | "rolled_back" | "done_manual";
+export type ActionRisk = "low" | "medium" | "high" | "unknown";
+export type AutonomyLevel = "observe" | "recommend" | "approve" | "automatic";
+export interface ActionRow {
+  id: string; type: string; title: string; reason: string; proposer: string; created: number; expires: number;
+  status: ActionStatus; level: AutonomyLevel; critical: boolean; zones: string[]; risk: ActionRisk; measured: boolean;
+  lost: string[]; degraded: string[]; cuts: number; cut_flows: string[]; required: number;
+  approvals: { by: string; ts: number }[]; rejection: string;
+  executed: { by: string; ts: number; mode: string; changes: number } | null;
+  rolled_back: string; note: string; problems: string[];
+}
+export interface ActionSuggestion {
+  flow: string; finding: string; finding_severity: Severity; title: string; risk: ActionRisk; measured: boolean;
+  lost: string[]; degraded: string[]; zones: string[]; level: AutonomyLevel;
+}
+export interface ActionsExtra {
+  summary: { people: number; actions: number; recommended: number; pending: number; approved: number; executed: number;
+    rolled_back: number; rejected: number; expired: number; done_manual: number; findings: number };
+  as_of: number | null;
+  audit: { ok: boolean; events: number; head: string; problems: string[] };
+  policy: { mode: string; frozen: boolean; autonomy: { default: AutonomyLevel; zones: Record<string, AutonomyLevel> };
+    min_approvals: number; critical_approvals: number; critical_zones: string[]; expire_minutes: number; max_per_hour: number };
+  people: { id: string; name: string; org: string; roles: string[] }[];
+  actions: ActionRow[];
+  suggestions: ActionSuggestion[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
@@ -196,6 +223,7 @@ export interface Engine {
   physics?: PhysicsExtra;
   coverage?: CoverageExtra;
   access?: AccessExtra;
+  actions?: ActionsExtra;
 }
 
 export interface Results {
