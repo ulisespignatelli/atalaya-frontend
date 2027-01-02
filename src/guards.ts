@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, IncidentRow, IncidentsExtra, IncidentState, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -306,6 +306,66 @@ function actionsExtra(v: unknown): ActionsExtra {
   };
 }
 
+const INC_STATES: string[] = ["new", "investigating", "contained", "closed", "reopened"];
+const optStr = (v: unknown, what: string): string | null => (v === null || v === undefined ? null : str(v, what));
+
+function incidentRow(v: unknown): IncidentRow {
+  const x = rec(v, "incidente");
+  const imp = x.impact === null || x.impact === undefined ? null : rec(x.impact, "incidente.impact");
+  const cl = x.closed === null || x.closed === undefined ? null : rec(x.closed, "incidente.closed");
+  const list = (k: string) => arr(x[k] ?? [], `incidente.${k}`);
+  return {
+    id: str(x.id, "incidente.id"), severity: sev(x.severity, "incidente.severity"),
+    start: num(x.start, "incidente.start"), end: num(x.end, "incidente.end"), alerts: num(x.alerts, "incidente.alerts"), events: num(x.events, "incidente.events"),
+    actors: strs(x.actors, "incidente.actors"), targets: strs(x.targets, "incidente.targets"), zones: strs(x.zones, "incidente.zones"),
+    rules: list("rules").map((q) => { const y = rec(q, "regla"); return { id: str(y.id, "regla.id"), count: num(y.count, "regla.count") }; }),
+    techniques: list("techniques").map((q) => {
+      const y = rec(q, "técnica");
+      return { id: str(y.id, "técnica.id"), name: str(y.name, "técnica.name"), tactic: str(y.tactic, "técnica.tactic"),
+        tactic_es: str(y.tactic_es, "técnica.tactic_es"), rules: strs(y.rules, "técnica.rules") };
+    }),
+    impact: imp === null ? null : {
+      unserved_mw: num(imp.unserved_mw, "impact.unserved_mw"), unserved_pct: num(imp.unserved_pct, "impact.unserved_pct"),
+      severity: sev(imp.severity, "impact.severity"), collapsed: bool(imp.collapsed, "impact.collapsed"),
+      basis: str(imp.basis, "impact.basis", ""), reach: strs(imp.reach, "impact.reach"),
+    },
+    sessions: list("sessions").map((q) => {
+      const y = rec(q, "sesión");
+      return { id: str(y.id, "sesión.id"), request: str(y.request, "sesión.request", ""), requester: str(y.requester, "sesión.requester", ""),
+        target: str(y.target, "sesión.target", ""), start: num(y.start, "sesión.start"), end: optNum(y.end),
+        status: str(y.status, "sesión.status", ""), source_ip: str(y.source_ip, "sesión.source_ip", "") };
+    }),
+    actions: list("actions").map((q) => { const y = rec(q, "acción"); return { id: str(y.id, "acción.id"), title: str(y.title, "acción.title", ""), status: str(y.status, "acción.status", ""), risk: str(y.risk, "acción.risk", "") }; }),
+    physics: list("physics").map((q) => { const y = rec(q, "física"); return { invariant: str(y.invariant, "física.invariant"), severity: sev(y.severity, "física.severity"), asset: str(y.asset, "física.asset", ""), samples: num(y.samples, "física.samples") }; }),
+    related: list("related").map((q) => { const y = rec(q, "relacionado"); return { engine: str(y.engine, "relacionado.engine"), id: str(y.id, "relacionado.id"), severity: sev(y.severity, "relacionado.severity"), title: str(y.title, "relacionado.title", "") }; }),
+    steps: list("steps").map((q) => { const y = rec(q, "paso"); return { kind: str(y.kind, "paso.kind"), text: str(y.text, "paso.text"), command: str(y.command, "paso.command", "") }; }),
+    timeline: list("timeline").map((q) => { const y = rec(q, "línea"); return { ts: num(y.ts, "línea.ts"), kind: str(y.kind, "línea.kind"), severity: sev(y.severity, "línea.severity"), text: str(y.text, "línea.text", "") }; }),
+    captures: strs(x.captures, "incidente.captures"),
+    state: oneOf<IncidentState>(x.state, INC_STATES, "incidente.state"), state_es: str(x.state_es, "incidente.state_es", ""),
+    assignee: optStr(x.assignee, "incidente.assignee"),
+    notes: list("notes").map((q) => { const y = rec(q, "nota"); return { by: str(y.by, "nota.by"), ts: num(y.ts, "nota.ts"), text: str(y.text, "nota.text", "") }; }),
+    closed: cl === null ? null : { by: str(cl.by, "closed.by"), ts: num(cl.ts, "closed.ts"), text: str(cl.text, "closed.text", ""), resolution: str(cl.resolution, "closed.resolution") },
+    ack_minutes: optNum(x.ack_minutes), close_minutes: optNum(x.close_minutes),
+  };
+}
+
+function incidentsExtra(v: unknown): IncidentsExtra {
+  const r = rec(v, "incidentes");
+  const s = rec(r.summary, "incidentes.summary");
+  const a = rec(r.audit, "incidentes.audit");
+  const p = rec(r.policy, "incidentes.policy");
+  const n = (k: string) => num(s[k], `incidentes.summary.${k}`);
+  return {
+    summary: { incidents: n("incidents"), new: n("new"), investigating: n("investigating"), contained: n("contained"), closed: n("closed"),
+      reopened: n("reopened"), alerts: n("alerts"), people: n("people"), findings: n("findings") },
+    as_of: optNum(r.as_of),
+    audit: { ok: bool(a.ok, "audit.ok"), events: num(a.events, "audit.events"), head: str(a.head, "audit.head"), problems: strs(a.problems, "audit.problems") },
+    policy: { gap_minutes: num(p.gap_minutes, "policy.gap_minutes"), close_high_needs_lead: bool(p.close_high_needs_lead, "policy.close_high_needs_lead") },
+    people: arr(r.people ?? [], "incidentes.people").map((q) => { const y = rec(q, "persona"); return { id: str(y.id, "persona.id"), name: str(y.name, "persona.name", ""), org: str(y.org, "persona.org", ""), roles: strs(y.roles, "persona.roles") }; }),
+    incidents: arr(r.incidents ?? [], "incidentes.incidents").map(incidentRow),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -326,6 +386,7 @@ export function parseResults(v: unknown): Results {
       else if (kind === "coverage") engine.coverage = coverage(x.extra);
       else if (kind === "access") engine.access = access(x.extra);
       else if (kind === "actions") engine.actions = actionsExtra(x.extra);
+      else if (kind === "incidents") engine.incidents = incidentsExtra(x.extra);
     }
     engines[name] = engine;
   }

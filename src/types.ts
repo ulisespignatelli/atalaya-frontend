@@ -214,6 +214,35 @@ export interface ActionsExtra {
   suggestions: ActionSuggestion[];
 }
 
+export type IncidentState = "new" | "investigating" | "contained" | "closed" | "reopened";
+export interface IncidentRow {
+  id: string; severity: Severity; start: number; end: number; alerts: number; events: number;
+  actors: string[]; targets: string[]; zones: string[];
+  rules: { id: string; count: number }[];
+  techniques: { id: string; name: string; tactic: string; tactic_es: string; rules: string[] }[];
+  impact: { unserved_mw: number; unserved_pct: number; severity: Severity; collapsed: boolean; basis: string; reach: string[] } | null;
+  sessions: { id: string; request: string; requester: string; target: string; start: number; end: number | null; status: string; source_ip: string }[];
+  actions: { id: string; title: string; status: string; risk: string }[];
+  physics: { invariant: string; severity: Severity; asset: string; samples: number }[];
+  related: { engine: string; id: string; severity: Severity; title: string }[];
+  steps: { kind: string; text: string; command: string }[];
+  timeline: { ts: number; kind: string; severity: Severity; text: string }[];
+  captures: string[];
+  state: IncidentState; state_es: string; assignee: string | null;
+  notes: { by: string; ts: number; text: string }[];
+  closed: { by: string; ts: number; text: string; resolution: string } | null;
+  ack_minutes: number | null; close_minutes: number | null;
+}
+export interface IncidentsExtra {
+  summary: { incidents: number; new: number; investigating: number; contained: number; closed: number; reopened: number;
+    alerts: number; people: number; findings: number };
+  as_of: number | null;
+  audit: { ok: boolean; events: number; head: string; problems: string[] };
+  policy: { gap_minutes: number; close_high_needs_lead: boolean };
+  people: { id: string; name: string; org: string; roles: string[] }[];
+  incidents: IncidentRow[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
@@ -224,6 +253,7 @@ export interface Engine {
   coverage?: CoverageExtra;
   access?: AccessExtra;
   actions?: ActionsExtra;
+  incidents?: IncidentsExtra;
 }
 
 export interface Results {

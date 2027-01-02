@@ -207,3 +207,33 @@ describe("format", () => {
     expect(minutesLabel(85 + 60)).toBe("2 h 25 min");
   });
 });
+
+describe("incidentes", () => {
+  const row = { id: "INC-aaaaaaaa", severity: "high", start: 1, end: 2, alerts: 1, events: 1, actors: ["a"], targets: ["b"], zones: ["Z"],
+    rules: [{ id: "r", count: 1 }], techniques: [{ id: "T0883", name: "n", tactic: "Initial Access", tactic_es: "Acceso inicial", rules: ["r"] }],
+    impact: null, sessions: [{ id: "S-1", request: "AR-1", requester: "x", target: "b", start: 1, end: null, status: "active", source_ip: "" }],
+    actions: [], physics: [], related: [], steps: [{ kind: "verify", text: "t", command: "" }],
+    timeline: [{ ts: 1, kind: "alert", severity: "medium", text: "t" }], captures: [], state: "new", state_es: "Nuevo",
+    assignee: null, notes: [], closed: null, ack_minutes: null, close_minutes: null };
+  const extra = { kind: "incidents", as_of: null,
+    summary: { incidents: 1, new: 1, investigating: 0, contained: 0, closed: 0, reopened: 0, alerts: 1, people: 0, findings: 1 },
+    audit: { ok: true, events: 0, head: "", problems: [] }, policy: { gap_minutes: 30, close_high_needs_lead: true },
+    people: [], incidents: [row] };
+  const wrap = (e: unknown) => ({ ...results, engines: { incidents: { title: "Incidentes", findings: [], extra: e } } });
+  it("acepta el formato del backend, con nulos", () => {
+    const i = parseResults(wrap(extra)).engines["incidents"]?.incidents;
+    expect(i?.incidents[0]?.assignee).toBeNull();
+    expect(i?.incidents[0]?.impact).toBeNull();
+    expect(i?.incidents[0]?.sessions[0]?.end).toBeNull();
+  });
+  it("acepta un incidente cerrado", () => {
+    const c = { by: "m", ts: 5, text: "cerrado ok", resolution: "true_positive" };
+    const i = parseResults(wrap({ ...extra, incidents: [{ ...row, state: "closed", closed: c, close_minutes: 3 }] })).engines["incidents"]?.incidents;
+    expect(i?.incidents[0]?.closed?.resolution).toBe("true_positive");
+  });
+  it("rechaza estados y severidades desconocidos", () => {
+    expect(() => parseResults(wrap({ ...extra, incidents: [{ ...row, state: "otro" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(wrap({ ...extra, incidents: [{ ...row, severity: "x" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(wrap({ ...extra, incidents: [{ ...row, timeline: [{ ts: "1", kind: "a", severity: "low", text: "" }] }] }))).toThrow(ShapeError);
+  });
+});
