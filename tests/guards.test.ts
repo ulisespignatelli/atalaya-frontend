@@ -90,6 +90,39 @@ describe("parseResults con cobertura", () => {
   });
 });
 
+describe("parseResults con acceso remoto", () => {
+  const session = { id: "S-0001", start: 1, end: null, status: "active", source_ip: "10.0.0.1", commands: null, recorded: false, alerts: 1, alert_severity: "high" };
+  const req = { id: "AR-0001", requester: "a", requester_name: "A", org: "", kind: "internal", target: "plc", zone: "CTRL", critical: true,
+    method: "https", reason: "motivo largo", work_order: "", start: 1, end: 2, status: "approved", required: 2,
+    approvals: [{ by: "b", ts: 1 }], denial: "", problems: [], session };
+  const extra = { kind: "access", as_of: 5,
+    summary: { people: 1, requests: 1, pending: 0, approved: 1, completed: 0, denied: 0, expired: 0, revoked: 0, sessions: 1, active: 1, third_party_sessions: 0, findings: 0 },
+    audit: { ok: true, events: 3, head: "ab", problems: [] },
+    policy: { max_minutes: 240, min_approvals: 1, critical_approvals: 2, broker_zone: "DMZ", methods: ["https"], grace_minutes: 10 },
+    people: [{ id: "a", name: "A", org: "", kind: "internal", roles: ["requester"], expires: null, requests: 1 }], requests: [req] };
+  const withAccess = (e: unknown) => ({ ...results, engines: { access: { title: "Acceso", findings: [], extra: e } } });
+  it("acepta el bloque de acceso", () => {
+    const a = parseResults(withAccess(extra)).engines["access"]?.access;
+    expect(a?.requests[0]?.session?.alert_severity).toBe("high");
+    expect(a?.audit.ok).toBe(true);
+  });
+  it("acepta solicitudes sin sesión", () => {
+    const a = parseResults(withAccess({ ...extra, requests: [{ ...req, session: null }] })).engines["access"]?.access;
+    expect(a?.requests[0]?.session).toBeNull();
+  });
+  it("toma la severidad vacía como ausente", () => {
+    const a = parseResults(withAccess({ ...extra, requests: [{ ...req, session: { ...session, alerts: 0, alert_severity: "" } }] })).engines["access"]?.access;
+    expect(a?.requests[0]?.session?.alert_severity).toBeNull();
+  });
+  it("rechaza datos mal formados", () => {
+    expect(() => parseResults(withAccess({ ...extra, requests: [{ ...req, status: "otro" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withAccess({ ...extra, requests: [{ ...req, critical: "si" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withAccess({ ...extra, audit: { ...extra.audit, ok: 1 } }))).toThrow(ShapeError);
+    expect(() => parseResults(withAccess({ ...extra, requests: [{ ...req, session: { ...session, alert_severity: "x" } }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withAccess({ ...extra, people: [5] }))).toThrow(ShapeError);
+  });
+});
+
 describe("parsePlant / parseRunbook", () => {
   it("valida la planta", () => {
     const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });

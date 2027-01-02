@@ -116,3 +116,12 @@ select { min-height: 44px; background: var(--panel2); border: 1px solid #2d455b;
 .matrix th { white-space: normal; font-size: 12px; max-width: 92px; padding-left: 6px; padding-right: 6px; line-height: 1.25; }
 .matrix td.cell { padding-left: 6px; padding-right: 6px; }
 .matrix td:first-child { white-space: nowrap; }
+
+.acc-pending { background: #3a2d1a; color: #ffc078; }
+.acc-approved { background: #1f3144; color: #9cc9f5; }
+.acc-completed { background: #1d3a2b; color: #8fd9a8; }
+.acc-denied, .acc-revoked { background: #3a1f26; color: var(--bad); }
+.acc-expired { background: #26384a; color: #c3d0db; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; }
+.kv dt { color: var(--muted); font-size: 13px; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }

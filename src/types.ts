@@ -165,6 +165,28 @@ export interface CoverageExtra {
   assets: CoverageAsset[];
 }
 
+export type AccessStatus = "pending" | "approved" | "denied" | "expired" | "revoked" | "completed";
+export interface AccessSession {
+  id: string; start: number | null; end: number | null; status: string; source_ip: string;
+  commands: number | null; recorded: boolean; alerts: number; alert_severity: Severity | null;
+}
+export interface AccessRequest {
+  id: string; requester: string; requester_name: string; org: string; kind: string; target: string; zone: string;
+  critical: boolean; method: string; reason: string; work_order: string; start: number; end: number;
+  status: AccessStatus; required: number; approvals: { by: string; ts: number }[]; denial: string;
+  problems: string[]; session: AccessSession | null;
+}
+export interface AccessPerson { id: string; name: string; org: string; kind: string; roles: string[]; expires: number | null; requests: number }
+export interface AccessExtra {
+  summary: { people: number; requests: number; pending: number; approved: number; completed: number; denied: number; expired: number;
+    revoked: number; sessions: number; active: number; third_party_sessions: number; findings: number };
+  as_of: number | null;
+  audit: { ok: boolean; events: number; head: string; problems: string[] };
+  policy: { max_minutes: number; min_approvals: number; critical_approvals: number; broker_zone: string; methods: string[]; grace_minutes: number };
+  people: AccessPerson[];
+  requests: AccessRequest[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
@@ -173,6 +195,7 @@ export interface Engine {
   detection?: DetectionExtra;
   physics?: PhysicsExtra;
   coverage?: CoverageExtra;
+  access?: AccessExtra;
 }
 
 export interface Results {

@@ -12,7 +12,7 @@ Interfaz web de [Atalaya](https://github.com/ulisespignatelli/atalaya), la plata
 - **Consecuencias físicas:** MW sin servicio, sobrecargas y tensiones fuera de rango por punto de entrada.
 - **Aislamiento y recuperación:** escenarios, estado de cada función, orden de recuperación frente al RTO y generación del runbook en Markdown.
 
-Es de solo lectura: no sube archivos ni modifica nada. Las secciones "En camino" del menú corresponden a las etapas 4 a 9 de la hoja de ruta de Atalaya.
+Es de solo lectura: no sube archivos ni modifica nada. Las secciones "En camino" del menú corresponden a etapas todavía no hechas de la hoja de ruta de Atalaya.
 
 ## Levantar todo en local
 

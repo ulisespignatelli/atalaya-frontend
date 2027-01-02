@@ -9,6 +9,7 @@ import { Isolation } from "./pages/Isolation";
 import { Detection } from "./pages/Detection";
 import { Physics } from "./pages/Physics";
 import { Coverage } from "./pages/Coverage";
+import { Remote } from "./pages/Remote";
 
 const PAGES = [
   { id: "panel", label: "Panel de riesgo" },
@@ -19,8 +20,9 @@ const PAGES = [
   { id: "deteccion", label: "Detección OT" },
   { id: "proceso", label: "Proceso físico" },
   { id: "cobertura", label: "Cobertura" },
+  { id: "acceso", label: "Acceso remoto" },
 ] as const;
-const FUTURE = ["Incidentes", "Acceso remoto", "Informes"];
+const FUTURE = ["Incidentes", "Informes"];
 type PageId = (typeof PAGES)[number]["id"];
 
 const fromHash = (): PageId => {
@@ -75,6 +77,7 @@ export function App() {
       : page === "deteccion" ? <Detection results={results} />
       : page === "proceso" ? <Physics results={results} />
       : page === "cobertura" ? <Coverage results={results} />
+      : page === "acceso" ? <Remote results={results} />
       : <Isolation results={results} />;
   }
 

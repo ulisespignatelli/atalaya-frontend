@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -198,6 +198,59 @@ function coverage(v: unknown): CoverageExtra {
   };
 }
 
+const ACCESS_STATUS: string[] = ["pending", "approved", "denied", "expired", "revoked", "completed"];
+const optSev = (v: unknown, what: string): Severity | null => (v === null || v === undefined || v === "" ? null : sev(v, what));
+
+function accessSession(v: unknown): AccessSession {
+  const x = rec(v, "sesión");
+  return { id: str(x.id, "sesión.id"), start: optNum(x.start), end: optNum(x.end), status: str(x.status, "sesión.status"),
+    source_ip: str(x.source_ip, "sesión.source_ip", ""), commands: optNum(x.commands), recorded: bool(x.recorded, "sesión.recorded"),
+    alerts: num(x.alerts, "sesión.alerts"), alert_severity: optSev(x.alert_severity, "sesión.alert_severity") };
+}
+
+function accessRequest(v: unknown): AccessRequest {
+  const x = rec(v, "solicitud");
+  const status = str(x.status, "solicitud.status");
+  if (!ACCESS_STATUS.includes(status)) fail("solicitud.status");
+  return {
+    id: str(x.id, "solicitud.id"), requester: str(x.requester, "solicitud.requester"), requester_name: str(x.requester_name, "solicitud.requester_name", ""),
+    org: str(x.org, "solicitud.org", ""), kind: str(x.kind, "solicitud.kind", ""), target: str(x.target, "solicitud.target"),
+    zone: str(x.zone, "solicitud.zone", ""), critical: bool(x.critical, "solicitud.critical"), method: str(x.method, "solicitud.method"),
+    reason: str(x.reason, "solicitud.reason", ""), work_order: str(x.work_order, "solicitud.work_order", ""),
+    start: num(x.start, "solicitud.start"), end: num(x.end, "solicitud.end"), status: status as AccessStatus,
+    required: num(x.required, "solicitud.required"),
+    approvals: arr(x.approvals ?? [], "solicitud.approvals").map((a) => { const y = rec(a, "aprobación"); return { by: str(y.by, "aprobación.by"), ts: num(y.ts, "aprobación.ts") }; }),
+    denial: str(x.denial, "solicitud.denial", ""), problems: strs(x.problems, "solicitud.problems"),
+    session: x.session === null || x.session === undefined ? null : accessSession(x.session),
+  };
+}
+
+function accessPerson(v: unknown): AccessPerson {
+  const x = rec(v, "persona");
+  return { id: str(x.id, "persona.id"), name: str(x.name, "persona.name", ""), org: str(x.org, "persona.org", ""), kind: str(x.kind, "persona.kind", ""),
+    roles: strs(x.roles, "persona.roles"), expires: optNum(x.expires), requests: num(x.requests, "persona.requests") };
+}
+
+function access(v: unknown): AccessExtra {
+  const r = rec(v, "acceso");
+  const s = rec(r.summary, "acceso.summary");
+  const a = rec(r.audit, "acceso.audit");
+  const p = rec(r.policy, "acceso.policy");
+  const n = (k: string) => num(s[k], `acceso.summary.${k}`);
+  return {
+    summary: { people: n("people"), requests: n("requests"), pending: n("pending"), approved: n("approved"), completed: n("completed"),
+      denied: n("denied"), expired: n("expired"), revoked: n("revoked"), sessions: n("sessions"), active: n("active"),
+      third_party_sessions: n("third_party_sessions"), findings: n("findings") },
+    as_of: optNum(r.as_of),
+    audit: { ok: bool(a.ok, "audit.ok"), events: num(a.events, "audit.events"), head: str(a.head, "audit.head"), problems: strs(a.problems, "audit.problems") },
+    policy: { max_minutes: num(p.max_minutes, "policy.max_minutes"), min_approvals: num(p.min_approvals, "policy.min_approvals"),
+      critical_approvals: num(p.critical_approvals, "policy.critical_approvals"), broker_zone: str(p.broker_zone, "policy.broker_zone", ""),
+      methods: strs(p.methods, "policy.methods"), grace_minutes: num(p.grace_minutes, "policy.grace_minutes") },
+    people: arr(r.people ?? [], "acceso.people").map(accessPerson),
+    requests: arr(r.requests ?? [], "acceso.requests").map(accessRequest),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -216,6 +269,7 @@ export function parseResults(v: unknown): Results {
       else if (kind === "detection") engine.detection = detection(x.extra);
       else if (kind === "physics") engine.physics = physics(x.extra);
       else if (kind === "coverage") engine.coverage = coverage(x.extra);
+      else if (kind === "access") engine.access = access(x.extra);
     }
     engines[name] = engine;
   }

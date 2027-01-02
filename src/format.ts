@@ -53,3 +53,11 @@ export function runbookQuery(s: IsolationScenario): { zone?: string[]; asset?: s
 
 export const minutesLabel = (m: number): string =>
   m < 60 ? `${nf.format(m)} min` : `${nf.format(Math.floor(m / 60))} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
+
+/** Fecha y hora en UTC, sin depender de la zona del navegador (los registros de auditoría son UTC). */
+export function utc(ts: number | null): string {
+  if (ts === null || !Number.isFinite(ts)) return "–";
+  const d = new Date(ts * 1000);
+  if (Number.isNaN(d.getTime())) return "–";
+  return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
