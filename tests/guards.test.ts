@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ShapeError, parsePlant, parseResults, parseRunbook } from "../src/guards";
+import { ShapeError, parseAudit, parseChallenge, parseHealth, parseMfa, parsePlant, parseResults, parseRunbook, parseSessionUser, parseUsers } from "../src/guards";
 import { apiBase } from "../src/api";
 import { orderZones, purdueRank, runbookQuery, assetSeverity, minutesLabel } from "../src/format";
 
@@ -267,3 +267,31 @@ describe("riesgo", () => {
   });
 });
 
+describe("cuentas", () => {
+  const user = { user: "ana", name: "Ana", roles: ["admin"], perms: ["read", "users.admin"], must_change: false, expires: 5 };
+  const token = "t".repeat(43);
+  it("health sin campo auth se toma como sin cuentas", () => {
+    expect(parseHealth({ status: "ok" }).auth).toBe(false);
+    expect(parseHealth({ status: "ok", auth: true }).auth).toBe(true);
+    expect(() => parseHealth({ auth: "si" })).toThrow(ShapeError);
+  });
+  it("valida el desafío y el token de sesión", () => {
+    expect(parseChallenge({ challenge: "abc", expires: 1 })).toBe("abc");
+    expect(() => parseChallenge({})).toThrow(ShapeError);
+    expect(parseMfa({ token, user }).user.user).toBe("ana");
+    for (const bad of ["", "corto", "t".repeat(500)]) expect(() => parseMfa({ token: bad, user })).toThrow(ShapeError);
+    expect(() => parseMfa({ token, user: { ...user, must_change: "no" } })).toThrow(ShapeError);
+    expect(() => parseSessionUser({ ...user, perms: "read" })).toThrow(ShapeError);
+  });
+  it("valida usuarios y auditoría", () => {
+    const u = { id: "ana", name: "", roles: ["admin"], disabled: false, must_change: true, created: 1, locked_until: 0, recovery_left: 8 };
+    expect(parseUsers({ users: [u] })[0]?.recovery_left).toBe(8);
+    expect(() => parseUsers({ users: [{ ...u, disabled: 0 }] })).toThrow(ShapeError);
+    expect(() => parseUsers({})).toThrow(ShapeError);
+    const row = { seq: 1, ts: 1, actor: "a", action: "x", target: "", detail: "", ip: "", hash: "h" };
+    const audit = { rows: [row], verify: { events: 1, head: "h", ok: true, problems: [] } };
+    expect(parseAudit(audit).rows).toHaveLength(1);
+    expect(() => parseAudit({ ...audit, verify: { ...audit.verify, ok: "si" } })).toThrow(ShapeError);
+    expect(() => parseAudit({ ...audit, rows: [{ ...row, seq: "1" }] })).toThrow(ShapeError);
+  });
+});

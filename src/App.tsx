@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { getPlant, getResults } from "./api";
-import type { Plant, Results } from "./types";
+import { ApiError, getHealth, getMe, getPlant, getResults, logout } from "./api";
+import { AuthRequired, clearToken, getToken } from "./auth";
+import type { Plant, Results, SessionUser } from "./types";
+import { ChangePassword, Login } from "./pages/Login";
+import { Admin } from "./pages/Admin";
 import { Panel } from "./pages/Panel";
 import { PlantMap } from "./pages/PlantMap";
 import { Findings } from "./pages/Findings";
@@ -28,20 +31,48 @@ const PAGES = [
   { id: "acciones", label: "Acciones" },
   { id: "incidentes", label: "Incidentes" },
 ] as const;
+const ADMIN = { id: "cuentas", label: "Cuentas y auditoría" } as const;
 const FUTURE = ["Informes"];
 type PageId = (typeof PAGES)[number]["id"];
 
-const fromHash = (): PageId => {
+const fromHash = (): PageId | "cuentas" => {
   const h = window.location.hash.replace(/^#\/?/, "");
+  if (h === ADMIN.id) return ADMIN.id;
   return PAGES.find((p) => p.id === h)?.id ?? "panel";
 };
+
+/** Estado del acceso: sin cuentas en el servidor se usa como siempre; con cuentas hay que iniciar sesión. */
+type Gate = { kind: "checking" } | { kind: "login"; notice?: string } | { kind: "change"; user: SessionUser } | { kind: "open" } | { kind: "in"; user: SessionUser };
 
 type Data = { results: Results; plant: Plant };
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Data };
 
 export function App() {
-  const [page, setPage] = useState<PageId>(fromHash());
+  const [page, setPage] = useState<PageId | "cuentas">(fromHash());
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [gate, setGate] = useState<Gate>({ kind: "checking" });
+
+  const enter = useCallback((u: SessionUser) => setGate(u.must_change ? { kind: "change", user: u } : { kind: "in", user: u }), []);
+
+  useEffect(() => {
+    (async () => {
+      let auth: boolean;
+      try {
+        auth = (await getHealth()).auth;
+      } catch {
+        setGate({ kind: "open" });  // sin backend: la carga muestra el error con su botón de reintento
+        return;
+      }
+      if (!auth) { setGate({ kind: "open" }); return; }
+      if (!getToken()) { setGate({ kind: "login" }); return; }
+      try {
+        enter(await getMe());
+      } catch {
+        clearToken();
+        setGate({ kind: "login" });
+      }
+    })();
+  }, [enter]);
 
   const load = useCallback(async () => {
     setState({ kind: "loading" });
@@ -49,11 +80,12 @@ export function App() {
       const [results, plant] = await Promise.all([getResults(), getPlant()]);
       setState({ kind: "ready", data: { results, plant } });
     } catch (e) {
+      if (e instanceof AuthRequired || (e instanceof ApiError && e.status === 401)) { setGate({ kind: "login", notice: "La sesión venció: ingresá de nuevo." }); return; }
       setState({ kind: "error", message: e instanceof Error ? e.message : "error desconocido" });
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (gate.kind === "open" || gate.kind === "in") void load(); }, [load, gate.kind]);
   useEffect(() => {
     const on = () => setPage(fromHash());
     window.addEventListener("hashchange", on);
@@ -61,7 +93,9 @@ export function App() {
   }, []);
 
   const go = (id: string) => { window.location.hash = `/${id}`; };
-  const title = PAGES.find((p) => p.id === page)?.label ?? "";
+  const user = gate.kind === "in" ? gate.user : null;
+  const isAdmin = !!user && user.perms.includes("users.admin");
+  const title = page === "cuentas" ? ADMIN.label : PAGES.find((p) => p.id === page)?.label ?? "";
 
   let body: ReactNode;
   if (state.kind === "loading") body = <p className="status" role="status">Cargando…</p>;
@@ -86,9 +120,14 @@ export function App() {
       : page === "acceso" ? <Remote results={results} />
       : page === "acciones" ? <Actions results={results} />
       : page === "riesgo" ? <Risk results={results} />
-      : page === "incidentes" ? <Incidents results={results} />
+      : page === "incidentes" ? <Incidents results={results} user={user} onChanged={() => void load()} />
+      : page === "cuentas" ? (isAdmin ? <Admin canAudit={!!user && user.perms.includes("audit.read")} /> : <p role="alert">No tenés permiso para ver esto.</p>)
       : <Isolation results={results} />;
   }
+
+  if (gate.kind === "checking") return <p className="status" role="status">Cargando…</p>;
+  if (gate.kind === "login") return <Login notice={gate.notice} onDone={enter} />;
+  if (gate.kind === "change") return <ChangePassword user={gate.user} onDone={() => setGate({ kind: "login", notice: "Contraseña cambiada: ingresá con la nueva." })} />;
 
   return (
     <div className="shell">
@@ -97,8 +136,17 @@ export function App() {
         {PAGES.map((p) => (
           <a key={p.id} href={`#/${p.id}`} aria-current={p.id === page ? "page" : undefined} className={p.id === page ? "on" : ""}>{p.label}</a>
         ))}
+        {isAdmin ? <a href={`#/${ADMIN.id}`} aria-current={page === "cuentas" ? "page" : undefined} className={page === "cuentas" ? "on" : ""}>{ADMIN.label}</a> : null}
         <div className="future-title">En camino</div>
         {FUTURE.map((f) => <span key={f} className="future">{f}</span>)}
+        {user ? (
+          <div className="plantbox">
+            <div className="muted small">Sesión</div>
+            <div>{user.name || user.user}</div>
+            <div className="muted small">{user.roles.join(", ")}</div>
+            <button onClick={() => void logout().then(() => setGate({ kind: "login" }))}>Cerrar sesión</button>
+          </div>
+        ) : null}
         <div className="plantbox">
           <div className="muted small">Planta</div>
           <div>{state.kind === "ready" ? state.data.results.model_name || "sin nombre" : "…"}</div>

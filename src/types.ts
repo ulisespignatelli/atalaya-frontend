@@ -214,6 +214,11 @@ export interface ActionsExtra {
   suggestions: ActionSuggestion[];
 }
 
+export interface SessionUser { user: string; name: string; roles: string[]; perms: string[]; must_change: boolean; expires: number }
+export interface AdminUser { id: string; name: string; roles: string[]; disabled: boolean; must_change: boolean; created: number; locked_until: number; recovery_left: number }
+export interface AuditRow { seq: number; ts: number; actor: string; action: string; target: string; detail: string; ip: string; hash: string }
+export interface AuditData { rows: AuditRow[]; verify: { events: number; head: string; ok: boolean; problems: string[] } }
+
 export type RiskLevel = "low" | "moderate" | "high" | "critical";
 export interface RiskDriver { id: string; engine: string; severity: Severity; title: string; points: number }
 export interface RiskExtra {

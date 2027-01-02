@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, RiskDriver, RiskExtra, RiskLevel, IncidentRow, IncidentsExtra, IncidentState, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  AdminUser, AuditData, SessionUser, ActionRow, ActionsExtra, ActionSuggestion, AutonomyLevel, AccessExtra, AccessPerson, AccessRequest, AccessSession, AccessStatus, Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, RiskDriver, RiskExtra, RiskLevel, IncidentRow, IncidentsExtra, IncidentState, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -405,6 +405,44 @@ function riskExtra(v: unknown): RiskExtra {
       series: arr(t.series ?? [], "trend.series").map((q) => { const y = rec(q, "foto"); return { ts: num(y.ts, "foto.ts"), index: score100(y.index, "foto.index"), label: str(y.label, "foto.label", "") }; }) },
     open_incidents: num(r.open_incidents, "riesgo.open_incidents"),
     summary: { index: score100(s.index, "summary.index"), level: oneOf<RiskLevel>(s.level, RISK_LEVELS, "summary.level"), snapshots: num(s.snapshots, "summary.snapshots"), findings: num(s.findings, "summary.findings") },
+  };
+}
+
+export const parseHealth = (v: unknown): { auth: boolean } => {
+  const r = rec(v, "health");
+  return { auth: bool(r.auth ?? false, "health.auth") };
+};
+export const parseChallenge = (v: unknown): string => str(rec(v, "login").challenge, "login.challenge");
+
+export function parseSessionUser(v: unknown): SessionUser {
+  const r = rec(v, "sesión");
+  return { user: str(r.user, "sesión.user"), name: str(r.name, "sesión.name", ""), roles: strs(r.roles, "sesión.roles"), perms: strs(r.perms, "sesión.perms"),
+    must_change: bool(r.must_change, "sesión.must_change"), expires: num(r.expires, "sesión.expires") };
+}
+export function parseMfa(v: unknown): { token: string; user: SessionUser } {
+  const r = rec(v, "mfa");
+  const token = str(r.token, "mfa.token");
+  if (token.length < 20 || token.length > 200) fail("mfa.token");
+  return { token, user: parseSessionUser(r.user) };
+}
+export function parseUsers(v: unknown): AdminUser[] {
+  return arr(rec(v, "usuarios").users, "usuarios.users").map((q) => {
+    const y = rec(q, "usuario");
+    return { id: str(y.id, "usuario.id"), name: str(y.name, "usuario.name", ""), roles: strs(y.roles, "usuario.roles"), disabled: bool(y.disabled, "usuario.disabled"),
+      must_change: bool(y.must_change, "usuario.must_change"), created: num(y.created, "usuario.created"), locked_until: num(y.locked_until, "usuario.locked_until"),
+      recovery_left: num(y.recovery_left, "usuario.recovery_left") };
+  });
+}
+export function parseAudit(v: unknown): AuditData {
+  const r = rec(v, "auditoría");
+  const ver = rec(r.verify, "auditoría.verify");
+  return {
+    rows: arr(r.rows, "auditoría.rows").map((q) => {
+      const y = rec(q, "evento");
+      return { seq: num(y.seq, "evento.seq"), ts: num(y.ts, "evento.ts"), actor: str(y.actor, "evento.actor", ""), action: str(y.action, "evento.action", ""),
+        target: str(y.target, "evento.target", ""), detail: str(y.detail, "evento.detail", ""), ip: str(y.ip, "evento.ip", ""), hash: str(y.hash, "evento.hash", "") };
+    }),
+    verify: { events: num(ver.events, "verify.events"), head: str(ver.head, "verify.head", ""), ok: bool(ver.ok, "verify.ok"), problems: strs(ver.problems, "verify.problems") },
   };
 }
 

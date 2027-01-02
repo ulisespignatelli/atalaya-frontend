@@ -1,4 +1,6 @@
-import type { IncidentRow, IncidentState, Results, Severity } from "../types";
+import { useState, type FormEvent } from "react";
+import { incidentAct, type IncidentAction } from "../api";
+import type { IncidentRow, IncidentState, Results, SessionUser, Severity } from "../types";
 import { SEV_LABEL, mw, pct, utc } from "../format";
 import { Card, Empty, Stat } from "../components/ui";
 
@@ -12,7 +14,54 @@ const KIND: Record<string, string> = { alert: "Alerta", session: "Sesión remota
 const sevClass = (s: Severity) => `sev-${s}`;
 const minutes = (m: number | null): string => (m === null ? "—" : `${Math.round(m)} min`);
 
-function Row({ r }: { r: IncidentRow }) {
+/** Acciones sobre el caso. Quien actúa es la persona con sesión iniciada: el servidor ignora cualquier otra identidad. */
+function Work({ r, user, onChanged }: { r: IncidentRow; user: SessionUser; onChanged: () => void }) {
+  const [text, setText] = useState("");
+  const [resolution, setResolution] = useState<"true_positive" | "false_positive" | "accepted_risk">("true_positive");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lead = user.perms.includes("incident.lead");
+
+  async function run(a: IncidentAction, clear = false) {
+    setBusy(true); setError("");
+    try {
+      await incidentAct(r.id, a);
+      if (clear) setText("");
+      onChanged();
+    } catch (e) { setError(e instanceof Error ? e.message : "error desconocido"); } finally { setBusy(false); }
+  }
+  const submit = (fn: () => void) => (e: FormEvent) => { e.preventDefault(); fn(); };
+  const closed = r.state === "closed";
+  return (
+    <div className="work">
+      <h4>Gestionar como {user.user}</h4>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <div className="row">
+        {!closed && r.assignee === null ? <button disabled={busy} onClick={() => void run({ action: "take" })}>Tomarlo</button> : null}
+        {!closed ? <button disabled={busy} onClick={() => void run({ action: "status", state: "investigating" })}>En investigación</button> : null}
+        {!closed ? <button disabled={busy} onClick={() => void run({ action: "status", state: "contained" })}>Contenido</button> : null}
+      </div>
+      <form onSubmit={submit(() => void run({ action: "note", text }, true))}>
+        <label>Nota o motivo (8 a 500 caracteres)<textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={500} rows={2} /></label>
+        <div className="row">
+          <button disabled={busy || text.trim().length < 8}>Agregar nota</button>
+          {!closed ? (
+            <>
+              <select value={resolution} onChange={(e) => setResolution(e.target.value as typeof resolution)} aria-label="Resolución">
+                <option value="true_positive">Verdadero positivo</option><option value="false_positive">Falso positivo</option><option value="accepted_risk">Riesgo aceptado</option>
+              </select>
+              <button type="button" disabled={busy || text.trim().length < 8} onClick={() => void run({ action: "close", resolution, text }, true)}>Cerrar con este texto</button>
+            </>
+          ) : null}
+          {closed && lead ? <button type="button" disabled={busy || text.trim().length < 8} onClick={() => void run({ action: "reopen", reason: text }, true)}>Reabrir con este texto</button> : null}
+        </div>
+      </form>
+      {r.severity === "high" ? <p className="small muted">Cerrar un incidente de severidad alta requiere el rol de responsable (lead) en el equipo del caso.</p> : null}
+    </div>
+  );
+}
+
+function Row({ r, user, onChanged }: { r: IncidentRow; user: SessionUser | null; onChanged: () => void }) {
   return (
     <li>
       <details open={r.state === "new" || r.state === "reopened"}>
@@ -86,12 +135,13 @@ function Row({ r }: { r: IncidentRow }) {
             <ul className="list">{r.notes.map((n, i) => <li key={i} className="small">{n.by} · {utc(n.ts)}: {n.text}</li>)}</ul></>
         ) : null}
         {r.captures.length > 0 ? <p className="small muted">Evidencia: {r.captures.join(", ")}</p> : null}
+        {user && user.perms.includes("incident.work") ? <Work r={r} user={user} onChanged={onChanged} /> : null}
       </details>
     </li>
   );
 }
 
-export function Incidents({ results }: { results: Results }) {
+export function Incidents({ results, user, onChanged }: { results: Results; user: SessionUser | null; onChanged: () => void }) {
   const engine = results.engines["incidents"];
   const a = engine?.incidents;
   if (!engine || !a) {
@@ -114,14 +164,14 @@ export function Incidents({ results }: { results: Results }) {
       </div>
 
       <Card title="Abiertos" wide hint="Las alertas se agrupan cuando comparten un equipo y están separadas por menos de lo que marca la política.">
-        {open.length === 0 ? <Empty>No hay incidentes abiertos.</Empty> : <ul className="list">{open.map((r) => <Row key={r.id} r={r} />)}</ul>}
+        {open.length === 0 ? <Empty>No hay incidentes abiertos.</Empty> : <ul className="list">{open.map((r) => <Row key={r.id} r={r} user={user} onChanged={onChanged} />)}</ul>}
       </Card>
 
       <Card title="Cerrados" wide>
-        {closed.length === 0 ? <Empty>Todavía no se cerró ninguno.</Empty> : <ul className="list">{closed.map((r) => <Row key={r.id} r={r} />)}</ul>}
+        {closed.length === 0 ? <Empty>Todavía no se cerró ninguno.</Empty> : <ul className="list">{closed.map((r) => <Row key={r.id} r={r} user={user} onChanged={onChanged} />)}</ul>}
       </Card>
 
-      <Card title="Equipo y política" hint="El equipo sale del archivo de incidentes. Quien actúa se declara, no se autentica, hasta la etapa 10.">
+      <Card title="Equipo y política" hint={user ? "El equipo sale del archivo de incidentes. Quien actúa es la persona con sesión iniciada (ingreso con segundo factor)." : "El equipo sale del archivo de incidentes. Sin cuentas en el servidor, quien actúa se declara y no se autentica."}>
         <dl className="kv">
           <dt>Separación</dt><dd>{a.policy.gap_minutes} min entre alertas del mismo equipo</dd>
           <dt>Cierre de altos</dt><dd>{a.policy.close_high_needs_lead ? "requiere un responsable (lead)" : "cualquier analista"}</dd>
