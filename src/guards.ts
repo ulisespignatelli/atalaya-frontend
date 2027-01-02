@@ -2,7 +2,7 @@
 // Cada respuesta se valida y se normaliza antes de llegar a la interfaz, y todo texto se muestra como
 // texto (React lo escapa); no se usa HTML en línea en ningún lado.
 import type {
-  Asset, ConsequenceExtra, Conduit, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
+  Asset, ConsequenceExtra, Conduit, CoverageAsset, CoverageDetector, CoverageExtra, DetectionExtra, Engine, PhysicsEvaluation, PhysicsExtra, Finding, Flow, IsolationExtra, Plant, Results, Runbook,
   Severity, Zone, FunctionStatus,
 } from "./types";
 import { SEVERITIES } from "./types";
@@ -152,6 +152,52 @@ function physics(v: unknown): PhysicsExtra {
   };
 }
 
+function detectors(v: unknown, what: string): Record<string, CoverageDetector[]> {
+  const out: Record<string, CoverageDetector[]> = {};
+  for (const [tid, list] of Object.entries(rec(v ?? {}, what))) {
+    out[tid] = arr(list, `${what}.${tid}`).map((x) => {
+      const d = rec(x, `${what}.${tid}[]`);
+      return { id: str(d.id, "detector.id"), kind: str(d.kind, "detector.kind"), title: str(d.title, "detector.title", "") };
+    });
+  }
+  return out;
+}
+
+function coverageAsset(v: unknown): CoverageAsset {
+  const x = rec(v, "equipo");
+  return {
+    id: str(x.id, "equipo.id"), type: str(x.type, "equipo.type", ""), kind: str(x.kind, "equipo.kind", ""),
+    zone: str(x.zone, "equipo.zone", ""), observed: bool(x.observed, "equipo.observed"), impact_mw: optNum(x.impact_mw),
+    expected: strs(x.expected, "equipo.expected"), covered: detectors(x.covered, "equipo.covered"),
+    unverified: detectors(x.unverified, "equipo.unverified"), gaps: strs(x.gaps, "equipo.gaps"),
+    exposed: bool(x.exposed, "equipo.exposed"), exposed_from: strs(x.exposed_from, "equipo.exposed_from"),
+    coverage_pct: num(x.coverage_pct, "equipo.coverage_pct"), priority: num(x.priority, "equipo.priority"),
+    suggestions: arr(x.suggestions ?? [], "equipo.suggestions").map((y) => {
+      const g = rec(y, "sugerencia");
+      return { technique: str(g.technique, "sugerencia.technique"), text: str(g.text, "sugerencia.text"),
+        rule: g.rule === null || g.rule === undefined ? null : rec(g.rule, "sugerencia.rule") };
+    }),
+  };
+}
+
+function coverage(v: unknown): CoverageExtra {
+  const r = rec(v, "cobertura");
+  const s = rec(r.summary, "cobertura.summary");
+  const techniques: CoverageExtra["techniques"] = {};
+  for (const [tid, t] of Object.entries(rec(r.techniques, "cobertura.techniques"))) {
+    const y = rec(t, "técnica");
+    techniques[tid] = { name: str(y.name, "técnica.name"), es: str(y.es, "técnica.es"), weight: num(y.weight, "técnica.weight"), via: str(y.via, "técnica.via") };
+  }
+  return {
+    impact_source: str(r.impact_source, "cobertura.impact_source", "none"),
+    summary: { assets: num(s.assets, "summary.assets"), expected: num(s.expected, "summary.expected"), covered: num(s.covered, "summary.covered"),
+      pct: num(s.pct, "summary.pct"), rules: num(s.rules, "summary.rules"), invariants: num(s.invariants, "summary.invariants"),
+      blind: strs(s.blind, "summary.blind"), untagged: strs(s.untagged, "summary.untagged") },
+    techniques,
+    assets: arr(r.assets, "cobertura.assets").map(coverageAsset),
+  };
+}
+
 export function parseResults(v: unknown): Results {
   const r = rec(v, "resultados");
   const s = rec(r.summary, "summary");
@@ -169,6 +215,7 @@ export function parseResults(v: unknown): Results {
       else if (kind === "isolation") engine.isolation = isolation(x.extra);
       else if (kind === "detection") engine.detection = detection(x.extra);
       else if (kind === "physics") engine.physics = physics(x.extra);
+      else if (kind === "coverage") engine.coverage = coverage(x.extra);
     }
     engines[name] = engine;
   }

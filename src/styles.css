@@ -105,3 +105,14 @@ select { min-height: 44px; background: var(--panel2); border: 1px solid #2d455b;
 @media (max-width: 760px) { .side { max-width: none; flex-basis: 100%; } .main { padding: 20px 16px; } .rows li { grid-template-columns: 90px 1fr 60px; } }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.matrix th, .matrix td { text-align: center; }
+.matrix th:first-child, .matrix td:first-child { text-align: left; }
+.cell { font-weight: 700; }
+.cell-ok { color: var(--good); } .cell-gap { color: #ff7b7b; } .cell-unv { color: #ffb066; } .cell-na { color: var(--muted, #7a8699); font-weight: 400; }
+.suggestion { margin: 8px 0; }
+.code { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; }
+.matrix { table-layout: auto; width: 100%; }
+.matrix th { white-space: normal; font-size: 12px; max-width: 92px; padding-left: 6px; padding-right: 6px; line-height: 1.25; }
+.matrix td.cell { padding-left: 6px; padding-right: 6px; }
+.matrix td:first-child { white-space: nowrap; }

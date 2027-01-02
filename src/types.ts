@@ -121,6 +121,50 @@ export interface PhysicsExtra {
   invariants: PhysicsInvariant[];
 }
 
+export interface CoverageDetector {
+  id: string;
+  kind: string;
+  title: string;
+}
+
+export interface CoverageSuggestion {
+  technique: string;
+  text: string;
+  rule: Record<string, unknown> | null;
+}
+
+export interface CoverageAsset {
+  id: string;
+  type: string;
+  kind: string;
+  zone: string;
+  observed: boolean;
+  impact_mw: number | null;
+  expected: string[];
+  covered: Record<string, CoverageDetector[]>;
+  unverified: Record<string, CoverageDetector[]>;
+  gaps: string[];
+  exposed: boolean;
+  exposed_from: string[];
+  coverage_pct: number;
+  priority: number;
+  suggestions: CoverageSuggestion[];
+}
+
+export interface CoverageTechnique {
+  name: string;
+  es: string;
+  weight: number;
+  via: string;
+}
+
+export interface CoverageExtra {
+  impact_source: string;
+  summary: { assets: number; expected: number; covered: number; pct: number; rules: number; invariants: number; blind: string[]; untagged: string[] };
+  techniques: Record<string, CoverageTechnique>;
+  assets: CoverageAsset[];
+}
+
 export interface Engine {
   title: string;
   findings: Finding[];
@@ -128,6 +172,7 @@ export interface Engine {
   isolation?: IsolationExtra;
   detection?: DetectionExtra;
   physics?: PhysicsExtra;
+  coverage?: CoverageExtra;
 }
 
 export interface Results {

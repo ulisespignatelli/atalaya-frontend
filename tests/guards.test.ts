@@ -63,6 +63,33 @@ describe("parseResults con proceso físico", () => {
   });
 });
 
+describe("parseResults con cobertura", () => {
+  const asset = { id: "plc-1", type: "PLC", kind: "controller", zone: "CTRL", observed: true, impact_mw: 1.5, expected: ["T0855"],
+    covered: { T0855: [{ id: "r", kind: "rule", title: "t" }] }, unverified: {}, gaps: [], exposed: true, exposed_from: ["erp"],
+    coverage_pct: 100, priority: 0, suggestions: [{ technique: "T0855", text: "x", rule: null }] };
+  const extra = { kind: "coverage", impact_source: "consequence",
+    summary: { assets: 1, expected: 1, covered: 1, pct: 100, rules: 1, invariants: 0, blind: [], untagged: [] },
+    techniques: { T0855: { name: "Unauthorized Command Message", es: "Orden no autorizada", weight: 3, via: "network" } }, assets: [asset] };
+  const withCoverage = (e: unknown) => ({ ...results, engines: { coverage: { title: "Cobertura", findings: [], extra: e } } });
+  it("acepta el bloque de cobertura", () => {
+    const c = parseResults(withCoverage(extra)).engines["coverage"]?.coverage;
+    expect(c?.assets[0]?.covered["T0855"]?.[0]?.id).toBe("r");
+    expect(c?.summary.pct).toBe(100);
+  });
+  it("acepta impacto nulo y esqueleto de regla", () => {
+    const a = { ...asset, impact_mw: null, suggestions: [{ technique: "T0855", text: "x", rule: { id: "r" } }] };
+    const c = parseResults(withCoverage({ ...extra, assets: [a] })).engines["coverage"]?.coverage;
+    expect(c?.assets[0]?.impact_mw).toBeNull();
+    expect(c?.assets[0]?.suggestions[0]?.rule).toEqual({ id: "r" });
+  });
+  it("rechaza datos mal formados", () => {
+    expect(() => parseResults(withCoverage({ ...extra, summary: { ...extra.summary, pct: "100" } }))).toThrow(ShapeError);
+    expect(() => parseResults(withCoverage({ ...extra, assets: [{ ...asset, observed: "si" }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withCoverage({ ...extra, assets: [{ ...asset, covered: { T0855: [5] } }] }))).toThrow(ShapeError);
+    expect(() => parseResults(withCoverage({ ...extra, assets: [{ ...asset, suggestions: [{ technique: "T", text: "x", rule: 5 }] }] }))).toThrow(ShapeError);
+  });
+});
+
 describe("parsePlant / parseRunbook", () => {
   it("valida la planta", () => {
     const p = parsePlant({ plant: { zones: [{ id: "Z" }], assets: [{ id: "a", zone: null }], flows: [], conduits: [] }, problems: [] });
